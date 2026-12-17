@@ -1310,3 +1310,8 @@
 { L"Por 1 hora", L"Trong 1 giờ" },
 { L"Até esta noite", L"Đến tối nay" },
 { L"Até amanhã de manhã", L"Đến sáng mai" },
+{ L"Mostrar a Siri no Dock", L"Hiện Siri trên Dock" },
+{ L"Um ícone da Siri no Dock, depois do Finder. Clicar nele abre o painel da Siri.", L"Biểu tượng Siri trên Dock, sau Finder. Bấm vào để mở bảng Siri." },
+{ L"Mostrar a Siri no Launchpad", L"Hiện Siri trong Launchpad" },
+{ L"A Siri aparece como um app no Launchpad. Feche e abra o Launchpad para ela entrar ou sair da lista.", L"Siri xuất hiện như một ứng dụng trong Launchpad. Đóng rồi mở lại Launchpad để Siri được thêm vào hoặc bớt khỏi danh sách." },
+{ L"Siri como app", L"Siri như một ứng dụng" },

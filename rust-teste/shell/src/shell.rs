@@ -39,8 +39,7 @@ pub fn set_inst(h: HINSTANCE) {
 }
 /// pasta do WacOSShell.exe
 pub fn dir() -> String {
-    // no teste (target
-elease) os outros apps e os ícones não estão ao lado: usa o bin da instalação do WacOS
+    // no teste (targetelease) os outros apps e os ícones não estão ao lado: usa o bin da instalação do WacOS
     DIR.get_or_init(|| {
         let d = exe_dir();
         let bin = install_dir().join("bin");

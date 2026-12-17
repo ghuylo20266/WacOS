@@ -1307,3 +1307,8 @@
 { L"Manter Ambos", L"Keep Both" },
 { L"Não foi possível adicionar ao Launchpad", L"Couldn't add to Launchpad" },
 { L"Tentar Novamente", L"Try Again" },
+{ L"Mostrar a Siri no Dock", L"Show Siri in the Dock" },
+{ L"Um ícone da Siri no Dock, depois do Finder. Clicar nele abre o painel da Siri.", L"A Siri icon in the Dock, after Finder. Clicking it opens the Siri panel." },
+{ L"Mostrar a Siri no Launchpad", L"Show Siri in Launchpad" },
+{ L"A Siri aparece como um app no Launchpad. Feche e abra o Launchpad para ela entrar ou sair da lista.", L"Siri appears as an app in Launchpad. Close and reopen Launchpad for it to be added or removed." },
+{ L"Siri como app", L"Siri as an app" },
