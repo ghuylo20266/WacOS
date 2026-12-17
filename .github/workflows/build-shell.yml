@@ -1,8 +1,6 @@
 name: Build WacOS
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 jobs:
   build:
     runs-on: windows-latest
