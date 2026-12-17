@@ -1,6 +1,8 @@
-name: Build Shell
+name: Build WacOS
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 jobs:
   build:
     runs-on: windows-latest
@@ -9,10 +11,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust-teste
-      - name: BuildShell
+      - name: Build shell and Siri app
         working-directory: rust-teste
-        run: cargo build --release -p wacos-shell
+        run: cargo build --release -p wacos-shell -p wacos-siri
       - uses: actions/upload-artifact@v4
         with:
-          name: WacOSPatched-v2
-          path: rust-teste/target/release/WacOSShell.exe
+          name: WacOS
+          path: |
+            rust-teste/target/release/WacOSShell.exe
+            rust-teste/target/release/WacOSSiri.exe
