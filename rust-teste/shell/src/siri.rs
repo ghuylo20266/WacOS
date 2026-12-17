@@ -274,14 +274,62 @@ fn pergunta_cli(pv: &sr::Provedor, q: &str, num: i32, proprio: Option<&str>) -> 
 }
 /// (texto, erro)
 /// proprio: as instruções de quem chama (a IA da Ilha, `pergunta_ilha`); None = as da Siri
+/// A conversa da Siri: os pares (pergunta, resposta) já feitos, para ela entender uma pergunta de seguimento ("e o dele?").
+/// Vale por 10 minutos depois da última resposta, guarda até 8 voltas e é limpa com Ctrl+N. A IA da Ilha não usa.
+static HIST: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+static HIST_T: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+const HIST_VOLTAS: usize = 8;
+const HIST_LETRAS: usize = 12000;
+const HIST_VALIDADE_MS: u64 = 10 * 60 * 1000;
+fn hist_agora_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+fn hist_pega() -> Vec<(String, String)> {
+    let mut h = HIST.lock().unwrap();
+    if !h.is_empty() && hist_agora_ms().saturating_sub(HIST_T.load(Ordering::Relaxed)) > HIST_VALIDADE_MS {
+        h.clear();
+    }
+    h.clone()
+}
+fn hist_poe(q: &str, a: &str) {
+    let mut h = HIST.lock().unwrap();
+    h.push((q.to_string(), a.chars().take(2000).collect()));
+    while h.len() > 1 && (h.len() > HIST_VOLTAS || h.iter().map(|(q, a)| q.len() + a.len()).sum::<usize>() > HIST_LETRAS) {
+        h.remove(0);
+    }
+    HIST_T.store(hist_agora_ms(), Ordering::Relaxed);
+}
+fn hist_limpa() {
+    HIST.lock().unwrap().clear();
+}
+/// as voltas anteriores no formato da API, cada uma terminando em vírgula (vão antes da pergunta de agora)
+fn hist_json(hist: &[(String, String)], gemini: bool) -> String {
+    let mut s = String::new();
+    for (q, a) in hist {
+        if gemini {
+            s += &format!("{{\"role\":\"user\",\"parts\":[{{\"text\":{}}}]}},{{\"role\":\"model\",\"parts\":[{{\"text\":{}}}]}},", sr::jstr(q), sr::jstr(a));
+        } else {
+            s += &format!("{{\"role\":\"user\",\"content\":{}}},{{\"role\":\"assistant\",\"content\":{}}},", sr::jstr(q), sr::jstr(a));
+        }
+    }
+    s
+}
 fn pergunta(q: &str, num: i32, proprio: Option<&str>) -> (String, bool) {
     let p = shell::setting("siri_provedor", "0").parse::<usize>().unwrap_or(0).min(PROVEDORES.len() - 1);
     if p == 0 {
         return (tr("Escolha um serviço para a Siri em Ajustes do Sistema > Apple Intelligence e Siri."), true);
     }
     let pv = &PROVEDORES[p];
+    let hist = if proprio.is_none() { hist_pega() } else { Vec::new() };
     if pv.fmt == Formato::Cli {
-        return pergunta_cli(pv, q, num, proprio);
+        if hist.is_empty() {
+            return pergunta_cli(pv, q, num, proprio);
+        }
+        let mut t = String::from("Conversation so far:\n");
+        for (hq, ha) in &hist {
+            t += &format!("User: {hq}\nSiri: {ha}\n");
+        }
+        return pergunta_cli(pv, &format!("{t}\nNew question from the user (answer only this one, using the conversation above as context): {q}"), num, proprio);
     }
     let mut modelo = shell::setting("siri_modelo", pv.modelos.first().copied().unwrap_or(""));
     let chave = if pv.precisa_chave { sr::le_chave(p) } else { String::new() };
@@ -316,11 +364,11 @@ fn pergunta(q: &str, num: i32, proprio: Option<&str>) -> (String, bool) {
             Formato::Gemini => {
                 caminho = caminho.replace("{m}", &modelo);
                 // siri_web (issue #42): o Gemini pesquisa no Google antes de responder
-                format!("{{\"systemInstruction\":{{\"parts\":[{{\"text\":{}}}]}},\"contents\":[{{\"role\":\"user\",\"parts\":[{{\"text\":{}}}]}}]{}", sr::jstr(&sistema), sr::jstr(q), if web { ",\"tools\":[{\"google_search\":{}}]}" } else { "}" })
+                format!("{{\"systemInstruction\":{{\"parts\":[{{\"text\":{}}}]}},\"contents\":[{}{{\"role\":\"user\",\"parts\":[{{\"text\":{}}}]}}]{}", sr::jstr(&sistema), hist_json(&hist, true), sr::jstr(q), if web { ",\"tools\":[{\"google_search\":{}}]}" } else { "}" })
             }
-            Formato::Anthropic => format!("{{\"model\":{},\"max_tokens\":1024,\"system\":{},\"messages\":[{{\"role\":\"user\",\"content\":{}}}]}}", sr::jstr(&modelo), sr::jstr(&sistema), sr::jstr(q)),
+            Formato::Anthropic => format!("{{\"model\":{},\"max_tokens\":1024,\"system\":{},\"messages\":[{}{{\"role\":\"user\",\"content\":{}}}]}}", sr::jstr(&modelo), sr::jstr(&sistema), hist_json(&hist, false), sr::jstr(q)),
             // OpenAI e compatíveis (Groq, OpenRouter, Mistral, DeepSeek, xAI, LM Studio) e Ollama
-            _ => format!("{{\"model\":{},\"messages\":[{{\"role\":\"system\",\"content\":{}}},{{\"role\":\"user\",\"content\":{}}}]{}", sr::jstr(&modelo), sr::jstr(&sistema), sr::jstr(q), if pv.fmt == Formato::Ollama { ",\"stream\":false}" } else { "}" }),
+            _ => format!("{{\"model\":{},\"messages\":[{{\"role\":\"system\",\"content\":{}}},{}{{\"role\":\"user\",\"content\":{}}}]{}", sr::jstr(&modelo), sr::jstr(&sistema), hist_json(&hist, false), sr::jstr(q), if pv.fmt == Formato::Ollama { ",\"stream\":false}" } else { "}" }),
         };
         r = sr::http(pv, "POST", &caminho, &cab, body.as_bytes(), 60000);
         log!("siri: {} {modelo} -> {} ({} bytes, erro {})", pv.nome, r.status, r.corpo.len(), r.falha);
@@ -1024,6 +1072,9 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w_: WPARAM, l: LPARAM) -> LRESU
             if w_.0 as i32 == NUM.load(Ordering::SeqCst) && st.open {
                 st.erro = r.1;
                 st.a = r.0;
+                if !st.erro && !st.teste && !st.a.is_empty() {
+                    hist_poe(&st.q, &st.a); // a Siri lembra desta volta na próxima pergunta
+                }
                 st.busy = false;
                 st.scroll = 0.0;
                 st.answer_at = anim::now();
@@ -1193,6 +1244,10 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w_: WPARAM, l: LPARAM) -> LRESU
             }
             if vk == VK_ESCAPE {
                 fecha();
+            } else if vk.0 == b'N' as u16 && ctrl && !st.busy {
+                hist_limpa(); // conversa nova: a Siri esquece o que foi dito
+                nova_entrada();
+                paint();
             } else if vk.0 == b'C' as u16 && ctrl {
                 if !st.busy && !st.a.is_empty() {
                     let _ = clipboard_set_text(h, &st.a);
