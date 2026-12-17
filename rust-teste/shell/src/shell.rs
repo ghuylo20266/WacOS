@@ -39,7 +39,8 @@ pub fn set_inst(h: HINSTANCE) {
 }
 /// pasta do WacOSShell.exe
 pub fn dir() -> String {
-    // no teste (targetelease) os outros apps e os ícones não estão ao lado: usa o bin da instalação do WacOS
+    // no teste (target
+elease) os outros apps e os ícones não estão ao lado: usa o bin da instalação do WacOS
     DIR.get_or_init(|| {
         let d = exe_dir();
         let bin = install_dir().join("bin");
@@ -452,6 +453,15 @@ pub fn abrir_simples(file: &str, args: &str) {
 }
 fn exe_nosso(nome: &str) -> String {
     format!("{}\\{nome}", dir())
+}
+/// O app Siri (a conversa em janela). Sem ele instalado, false: quem chamou abre o painel rápido da Siri.
+pub fn open_siri_app() -> bool {
+    let exe = exe_nosso(nomes::EXE_SIRI);
+    if !std::path::Path::new(&exe).exists() {
+        return false;
+    }
+    abrir_simples(&exe, "");
+    true
 }
 /// alvo é a Calculadora do Windows: abre a nossa; sem ela (ou com calculadora_padrao=0, Apps Padrão), segue a do
 /// Windows (false)
