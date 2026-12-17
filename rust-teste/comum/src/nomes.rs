@@ -12,6 +12,7 @@ pub const EXE_SCREENSHOT: &str = "WacOSScreenshot.exe";
 pub const EXE_ARCHIVE: &str = "WacOSArchiveUtility.exe";
 pub const EXE_PREVIEW: &str = "WacOSPreview.exe";
 pub const EXE_REMINDERS: &str = "WacOSReminders.exe";
+pub const EXE_SIRI: &str = "WacOSSiri.exe";
 pub const EXE_CALENDAR: &str = "WacOSCalendar.exe";
 pub const EXE_TEXTEDIT: &str = "WacOSTextEdit.exe";
 pub const EXE_CLOCK: &str = "WacOSClock.exe";
