@@ -395,6 +395,15 @@ pub fn inteligencia() -> Page {
     }
     rows.push(toggle("Sons da Siri e do Spotlight", is1("siri_sons", "0"), flag_set("siri_sons"), "Toca efeitos sonoros ao abrir ou usar a Siri e o Spotlight (usa sons\\siri\\*.wav se presentes)."));
     p.groups.push(g(rows, "Siri", &nota));
+    // a Siri como app: um ícone no Dock e/ou um app no Launchpad (como no Mac, onde ela é um app; os dois desligados)
+    p.groups.push(g(
+        vec![
+            with_icon(toggle("Mostrar a Siri no Dock", is1("dock_siri", "0"), flag_set("dock_siri"), "Um ícone da Siri no Dock, depois do Finder. Clicar nele abre o painel da Siri."), 0xE720, C_PURPLE),
+            with_icon(toggle("Mostrar a Siri no Launchpad", is1("launchpad_siri", "0"), flag_set("launchpad_siri"), "A Siri aparece como um app no Launchpad. Feche e abra o Launchpad para ela entrar ou sair da lista."), 0xE720, C_PURPLE),
+        ],
+        "Siri como app",
+        "",
+    ));
     {
         // issue #38: instruções personalizadas (o que a Siri sabe sobre você e como responder), num .txt editável
         let ins = siri::instrucoes();
