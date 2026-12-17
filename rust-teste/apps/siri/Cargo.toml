@@ -1,0 +1,14 @@
+[package]
+name = "wacos-siri"
+version = "0.1.0"
+edition = "2021"
+description = "Siri: o app de conversa (lista de conversas à esquerda, mensagens e o campo Pergunte à Siri à direita)"
+publish = false
+build = "../../recursos/build.rs"
+
+[[bin]]
+name = "WacOSSiri"
+path = "src/main.rs"
+
+[dependencies]
+comum = { package = "wacos-comum", path = "../../comum" }
