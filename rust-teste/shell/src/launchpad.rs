@@ -28,7 +28,7 @@ use comum::windows::Win32::UI::WindowsAndMessaging::*;
 use comum::*;
 
 use crate::composicao::Composicao;
-use crate::{anim, apps, dock, liquid, log, menubar, shell, spotlight, ui};
+use crate::{anim, apps, dock, liquid, log, menubar, shell, siri, spotlight, ui};
 static DESCEU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Default)]
@@ -47,6 +47,8 @@ struct LApp {
     /// item adicionado manualmente pelo usuário (%APPDATA%\Shell\launchpad-extras.txt)
     extra: bool,
 }
+/// o "parsing" do item da Siri no Launchpad (ajuste launchpad_siri): não é um arquivo, abre o app da Siri (ou o painel rápido)
+const SIRI_ID: &str = "siri-painel";
 fn exe_de(p: &str) -> String {
     if p.to_lowercase().ends_with(".exe") {
         p.into()
@@ -442,6 +444,10 @@ fn loader() {
             found.push(LApp { name: nome, parsing: caminho, proprio: true, extra: true, ..Default::default() });
         }
     }
+    // a Siri como app (Ajustes > Apple Intelligence e Siri): um item que abre o painel dela
+    if crate::shell::setting("launchpad_siri", "0") == "1" && !liquid::leopard() {
+        found.push(LApp { name: "Siri".to_string(), parsing: SIRI_ID.to_string(), proprio: true, ..Default::default() });
+    }
     // os nossos apps no idioma escolhido (os atalhos do Menu Iniciar e a lista acima têm o nome em inglês). O nome
     // traduzido pode bater com um app do Windows de mesmo nome (Clima → "Hava Durumu", o MSN Weather): no dedup abaixo
     // fica o nosso, senão o do Windows ficava e era escondido como app do sistema
@@ -491,6 +497,15 @@ fn loader() {
     };
     let foto = s().foto.is_some();
     for a in found.iter_mut() {
+        if a.parsing == SIRI_ID && a.px.is_empty() {
+            // o ícone da Siri vem do pacote de ícones (Siri.png)
+            let png = ui::pack_icon("Siri");
+            if let Some(mut i) = if png.is_empty() { None } else { ui::load_png(&png) } {
+                ui::downscale(&mut i, keep);
+                (a.w, a.h, a.px, a.mac) = (i.w, i.h, i.px, true);
+            }
+            continue;
+        }
         if !a.px.is_empty() || (foto && escondido(&a.name, &a.parsing)) {
             continue;
         }
@@ -1855,6 +1870,14 @@ fn launch(i: usize) {
         return;
     }
     st.novos.remove(&st.all[i].parsing.to_lowercase());
+    if st.all[i].parsing == SIRI_ID {
+        log!("launchpad: abrindo a Siri");
+        close();
+        if !shell::open_siri_app() {
+            siri::abrir(false); // sem o app Siri instalado: o painel rápido
+        }
+        return;
+    }
     if st.all[i].proprio {
         // app nosso sem atalho: o exe direto
         unsafe {
@@ -1923,6 +1946,9 @@ fn screen_pt(h: HWND, l: LPARAM) -> POINT {
 }
 /// o app (parsing de shell:AppsFolder) já está fixo no Dock
 fn no_dock(parsing: &str) -> bool {
+    if parsing == SIRI_ID {
+        return true; // a Siri entra no Dock pelos Ajustes, não arrastando
+    }
     let exe = exe_de(parsing);
     apps::list().iter().any(|a| a.pinned && (a.id == format!("aumid:{}", parsing.to_lowercase()) || (!exe.is_empty() && a.exe.eq_ignore_ascii_case(&exe))))
 }
@@ -2088,6 +2114,9 @@ fn right_click(h: HWND, l: LPARAM) {
         return;
     }
     let i = st.view[hit as usize];
+    if st.all[i].parsing == SIRI_ID {
+        return; // a Siri não é um arquivo: sem o menu do Explorer (ela sai daqui pelos Ajustes)
+    }
     let (name, exe, is_proprio, is_extra) = (st.all[i].name.clone(), st.all[i].icon_exe.clone(), st.all[i].proprio, st.all[i].extra);
     // ícone próprio (como o Obter Informações do Mac): escolher outro ou voltar ao original
     let mut extra = vec![
