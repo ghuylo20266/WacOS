@@ -38,7 +38,7 @@ use crate::atalhos;
 use crate::revelar;
 use crate::mesa;
 use crate::launchpad;
-use crate::{anim, backdrop, liquid, log, menubar, notificacoes, shell, ui};
+use crate::{anim, backdrop, liquid, log, menubar, notificacoes, shell, siri, ui};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -53,6 +53,8 @@ enum Kind {
     Folder,
     /// o botão Mostrar Mesa, antes da Lixeira (pedido de vanerd no Discord; ajuste dock_mostrar_mesa, desligado)
     Mesa,
+    /// a Siri no Dock, depois do Finder e do Launchpad (Ajustes > Apple Intelligence e Siri; ajuste dock_siri, desligado)
+    Siri,
 }
 #[derive(Clone, Copy)]
 struct It {
@@ -860,6 +862,8 @@ fn build_items() {
     let st = d();
     st.items.clear();
     let l = apps::list();
+    let siri_no_dock = shell::setting("dock_siri", "0") == "1" && !leo(); // o Leopard não tem Siri
+    let mut siri_posta = false;
     // as divisórias do usuário: depois do app fixo que seguem ("*": antes do primeiro app fixo)
     let mut tem_star = false;
     for (i, a) in l.iter().enumerate() {
@@ -873,6 +877,10 @@ fn build_items() {
         }
         if a.finder && !leo() && st.mostra_launchpad {
             st.items.push(It::new(Kind::Launchpad, -1));
+        }
+        if a.finder && siri_no_dock && !siri_posta {
+            st.items.push(It::new(Kind::Siri, -1)); // logo depois do Finder (e do Launchpad)
+            siri_posta = true;
         }
         if fixo {
             push_divisorias(&mut st.items, &a.id);
@@ -1002,6 +1010,9 @@ fn build_items() {
         }
         keep
     });
+    if siri_no_dock && !siri_posta {
+        st.items.push(It::new(Kind::Siri, -1)); // sem Finder na lista: antes da Mesa e da Lixeira
+    }
     if shell::setting("dock_mostrar_mesa", "0") == "1" {
         st.items.push(It::new(Kind::Mesa, -1));
     }
@@ -1899,6 +1910,7 @@ fn label(it: &It) -> String {
         }
         Kind::Trash => tr("Lixeira"),
         Kind::Mesa => tr("Mostrar Mesa"),
+        Kind::Siri => "Siri".into(),
         _ => String::new(),
     }
 }
@@ -2770,6 +2782,7 @@ unsafe fn paint_on(rt: &ID2D1RenderTarget, k: f32, lbox: Option<LabelBox>) {
                 Kind::Downloads => "folder downloads",
                 Kind::Folder if folder_at(&it).is_some() => folder_icon(&folder_at(&it).unwrap_or_default()),
                 Kind::Mesa => "Desktop", // as janelas sobre a mesa do pacote; sem ele, a pasta Mesa
+                Kind::Siri => "Siri",
                 _ if st.trash_full => "trashfull@2x",
                 _ => "trashempty@2x",
             };
@@ -2814,6 +2827,8 @@ unsafe fn paint_on(rt: &ID2D1RenderTarget, k: f32, lbox: Option<LabelBox>) {
                 ui::draw_folder(rt, iw, 0xE8B7);
             } else if it.kind == Kind::Mesa {
                 ui::draw_folder(rt, iw, 0xE7F4); // o glifo da tela
+            } else if it.kind == Kind::Siri {
+                ui::draw_folder(rt, iw, 0xE720); // sem o ícone Siri.png no pacote: o glifo da Siri
             } else if it.kind == Kind::Trash {
                 ui::draw_trash(rt, iw, st.trash_full);
             }
@@ -3157,6 +3172,21 @@ fn context_menu(i: usize) {
                     save_folders();
                     build_items();
                     paint();
+                }
+                _ => {}
+            }
+            return;
+        }
+        Kind::Siri => {
+            match show_menu(i, &[mi(&tr("Abrir"), 1), MItem::sep(), mi(&tr("Remover do Dock"), 2)]) {
+                1 => {
+                    if !shell::open_siri_app() {
+                        siri::abrir(false);
+                    }
+                }
+                2 => {
+                    shell::set_setting("dock_siri", "0");
+                    reload_settings();
                 }
                 _ => {}
             }
@@ -3522,6 +3552,11 @@ fn left_click(i: usize) {
             Kind::Trash => open_finder("shell:RecycleBinFolder"),
             // minimiza tudo e mostra a mesa; de novo, devolve as janelas (o Win+D do Shell)
             Kind::Mesa => mesa::win_key('D' as u16),
+            Kind::Siri => {
+                if !shell::open_siri_app() {
+                    siri::abrir(false); // sem o app Siri instalado: o painel rápido
+                }
+            }
             Kind::Launchpad if leo() => open_apps_stack(),
             Kind::Launchpad => launchpad::toggle(),
             Kind::Downloads if shell::setting("pilhas", "1") == "1" => pilhas::show(to_screen(it.cx, d().bg.top - 4.0)),
