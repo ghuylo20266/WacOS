@@ -1315,3 +1315,6 @@
 { L"Mostrar a Siri no Launchpad", L"Hiện Siri trong Launchpad" },
 { L"A Siri aparece como um app no Launchpad. Feche e abra o Launchpad para ela entrar ou sair da lista.", L"Siri xuất hiện như một ứng dụng trong Launchpad. Đóng rồi mở lại Launchpad để Siri được thêm vào hoặc bớt khỏi danh sách." },
 { L"Siri como app", L"Siri như một ứng dụng" },
+{ L"Nenhuma conversa", L"Chưa có cuộc trò chuyện" },
+{ L"Nada encontrado", L"Không tìm thấy" },
+{ L"Excluir", L"Xóa" },

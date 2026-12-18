@@ -192,7 +192,7 @@ fn paint() {
         // o campo de busca
         let busca = rf(12.0, CABECA + 6.0, sb - 12.0, CABECA + 38.0);
         glass_field(busca, dark);
-        icon_search(pt(busca.left + 18.0, (busca.top + busca.bottom) / 2.0), gray, 13.0);
+        icon_search(pt(busca.left + 16.0, (busca.top + busca.bottom) / 2.0 - 1.0), gray, 0.85);
         let (t, c) = if a().filtro.is_empty() { (tr("Buscar"), gray) } else { (a().filtro.clone(), text_c) };
         text(&t, tf("side"), rf(busca.left + 34.0, busca.top, busca.right - 10.0, busca.bottom), c);
         hit(5, 0, busca);
@@ -248,7 +248,7 @@ fn paint() {
     hit(2, 0, novo);
     let busca_b = rf(sz.width - 52.0, 8.0, sz.width - 16.0, 44.0);
     glass_button(busca_b, dark, false);
-    icon_search(pt((busca_b.left + busca_b.right) / 2.0, (busca_b.top + busca_b.bottom) / 2.0), gray, 14.0);
+    icon_search(pt((busca_b.left + busca_b.right) / 2.0 - 2.0, (busca_b.top + busca_b.bottom) / 2.0 - 2.0), gray, 1.0);
     bar_button(busca_b);
     hit(5, 0, busca_b);
     // o campo de perguntas
@@ -313,7 +313,7 @@ fn paint() {
     // o campo (o EDIT do Windows fica por cima do desenho)
     glass_field(campo, dark);
     let mais = pt(campo.left + 24.0, (campo.top + campo.bottom) / 2.0);
-    icon_plus(mais, gray, 14.0);
+    icon_plus(mais, gray, 7.0);
     hit(2, 0, rf(campo.left + 6.0, campo.top + 4.0, campo.left + 44.0, campo.bottom - 4.0));
     let mic = rf(campo.right - 46.0, campo.top + 4.0, campo.right - 6.0, campo.bottom - 4.0);
     text("\u{E720}", ic, mic, if a().busy != 0 { gray } else { text_c });

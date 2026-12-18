@@ -1312,3 +1312,6 @@
 { L"Mostrar a Siri no Launchpad", L"Show Siri in Launchpad" },
 { L"A Siri aparece como um app no Launchpad. Feche e abra o Launchpad para ela entrar ou sair da lista.", L"Siri appears as an app in Launchpad. Close and reopen Launchpad for it to be added or removed." },
 { L"Siri como app", L"Siri as an app" },
+{ L"Nenhuma conversa", L"No conversations" },
+{ L"Nada encontrado", L"Nothing found" },
+{ L"Excluir", L"Delete" },
