@@ -1315,3 +1315,5 @@
 { L"Nenhuma conversa", L"No conversations" },
 { L"Nada encontrado", L"Nothing found" },
 { L"Excluir", L"Delete" },
+{ L"Abas do Chrome com o espaço fixo", L"Chrome tabs with fixed spacing" },
+{ L"As abas do Chrome começam depois dos botões e do botão de buscar abas, num espaço fixo, em vez de medido na foto. Evita a barra pular quando a primeira aba é escolhida. Vale para as janelas abertas depois de mudar.", L"Chrome tabs start after the buttons and the tab search button, at a fixed spacing instead of one measured from a screenshot. Stops the bar from jumping when the first tab is selected. Applies to windows opened after changing it." },

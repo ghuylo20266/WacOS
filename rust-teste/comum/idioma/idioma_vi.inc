@@ -1318,3 +1318,5 @@
 { L"Nenhuma conversa", L"Chưa có cuộc trò chuyện" },
 { L"Nada encontrado", L"Không tìm thấy" },
 { L"Excluir", L"Xóa" },
+{ L"Abas do Chrome com o espaço fixo", L"Tab Chrome có khoảng cách cố định" },
+{ L"As abas do Chrome começam depois dos botões e do botão de buscar abas, num espaço fixo, em vez de medido na foto. Evita a barra pular quando a primeira aba é escolhida. Vale para as janelas abertas depois de mudar.", L"Các tab Chrome bắt đầu sau ba nút và nút tìm tab, ở một khoảng cách cố định thay vì đo từ ảnh chụp. Giúp thanh không nhảy khi chọn tab đầu tiên. Áp dụng cho cửa sổ mở sau khi đổi." },

@@ -879,7 +879,8 @@ pub fn eh_edge() -> bool {
 /// visível logo depois dos botões, como no Edge do Mac (no Chrome do Mac ele fica na ponta direita; no Edge do Mac,
 /// na esquerda): a área reservada é a faixa dos botões mais uma folga, fixa, sem medida nenhuma
 pub fn lead_alvo(i: &Info) -> f32 {
-    if eh_edge() {
+    // Edge, ou o Chrome com chrome_abas_fixas=1: a mesma área fixa
+    if eh_edge() || abas_fixas() {
         patch_l(i) + 6.0
     } else if i.vert {
         // abas verticais: sem ˅ escondido, a área reservada é a dos botões e pronto (o ≡ do cabeçalho da barra
@@ -905,7 +906,7 @@ pub fn medir_seta(i: &mut Info, at: &dyn Fn(i32, i32) -> u32, dist: &dyn Fn(u32,
     let parado = i.sobre != 0 || i.recap_on || ponteiro_na_barra(i);
     // abas verticais (Chrome): também não há ˅ na linha de cima para esconder nem copiar; a área reservada fica
     // fixa como no Edge, senão a medida do bloco de tinta do cabeçalho da barra lateral mexia no ajuste à toa
-    if eh_edge() || i.vert {
+    if eh_edge() || abas_fixas() || i.vert {
         i.seta_w = 0;
         i.seta_pend_n = 0;
         i.seta_aj_n = 0;
@@ -958,6 +959,12 @@ pub fn medir_seta(i: &mut Info, at: &dyn Fn(i32, i32) -> u32, dist: &dyn Fn(u32,
         if ymax > ymin {
             m = [s - x0, ymin - y0, w_, ymax - ymin + 1];
         }
+    }
+    // com a 1ª aba escolhida (a aba ativa tem outra cor) o fundo dela cola no ˅ e o bloco de tinta passa de 44 pt: a
+    // ponta esquerda (s) continua no lugar da medida boa de antes, só a direita se perdeu. Valer "não achou" aqui fazia o
+    // ajuste voltar a 0 e a barra pular para o desenho antigo; vale a medida de antes, enquanto a ponta esquerda não mexer
+    if m[2] == 0 && s >= 0 && w_ > (44.0 * sc) as i32 && s <= lead + (14.0 * sc) as i32 && i.seta_w != 0 && ((s - x0) - i.seta_x).abs() <= (3.0 * sc) as i32 {
+        m = [i.seta_x, i.seta_y, i.seta_w, i.seta_h];
     }
     // diagnóstico: onde achou o ˅ e onde a busca começou
     let diag = (if s < 0 { 0 } else { (s - x0) & 0xFFF }) | (if w_ > 0 { w_ & 0xFF } else { 0 }) << 12 | ((lead - x0) & 0xFFF) << 20;

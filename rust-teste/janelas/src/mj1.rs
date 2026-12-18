@@ -1956,6 +1956,8 @@ pub fn own_app() -> bool {
 static G_GOLDEN: AtomicBool = AtomicBool::new(false);
 /// experimental (22/11/2026): só com barra_mac_propria=1
 static G_PROPRIA: AtomicBool = AtomicBool::new(false);
+/// chrome_abas_fixas=1: no Chrome a área reservada à esquerda das abas é fixa (como no Edge), sem medir o ˅ na foto
+static G_ABAS_FIXAS: AtomicBool = AtomicBool::new(false);
 static G_TAHOE: AtomicBool = AtomicBool::new(false);
 /// semaforos_direita=1 (lights_right)
 static G_DIREITA: AtomicBool = AtomicBool::new(false);
@@ -1968,6 +1970,11 @@ pub fn barra_propria() -> bool {
 }
 pub fn tema_golden() -> bool {
     tema_tahoe() && G_GOLDEN.load(Ordering::SeqCst)
+}
+/// chrome_abas_fixas=1 no ajustes.txt: a área reservada às abas fica fixa (ver lead_alvo)
+pub fn abas_fixas() -> bool {
+    tema_tahoe();
+    G_ABAS_FIXAS.load(Ordering::SeqCst)
 }
 /// %APPDATA%\Shell\ajustes.txt. Num app empacotado (o Notepad da Store, por exemplo) o APPDATA aponta para a pasta
 /// privada do pacote, sem o ajustes.txt: o de verdade fica em %USERPROFILE%\AppData\Roaming\Shell. Sem este segundo
@@ -1997,6 +2004,7 @@ fn ler_tema() {
     G_TAHOE.store(s.contains("liquid_glass=1"), Ordering::SeqCst);
     G_GOLDEN.store(s.contains("golden_gate=1"), Ordering::SeqCst);
     G_PROPRIA.store(s.contains("barra_mac_propria=1"), Ordering::SeqCst);
+    G_ABAS_FIXAS.store(s.contains("chrome_abas_fixas=1"), Ordering::SeqCst);
     G_DIREITA.store(s.contains("semaforos_direita=1"), Ordering::SeqCst);
     // o tema dos botões (semaforo.h com SEMAFORO_SEM_ESPERA): lido aqui, fora da thread da janela
     semaforo::definir_externo(semaforo::ler_do_arquivo());

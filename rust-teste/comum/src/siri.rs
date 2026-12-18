@@ -451,7 +451,22 @@ pub struct Gerado {
     pub msg: String,
     pub erro: i32,
 }
-pub fn gera(p: usize, mut modelo: String, sistema: &str, pedido: &str) -> Gerado {
+pub fn gera(p: usize, modelo: String, sistema: &str, pedido: &str) -> Gerado {
+    gera_web(p, modelo, sistema, pedido, false)
+}
+/// O corpo do pedido ao Gemini; com `web`, ele pesquisa no Google antes de responder (a ferramenta google_search).
+pub fn corpo_gemini(sistema: &str, pedido: &str, web: bool) -> String {
+    format!(
+        "{{\"systemInstruction\":{{\"parts\":[{{\"text\":{}}}]}},\"contents\":[{{\"role\":\"user\",\"parts\":[{{\"text\":{}}}]}}]{}",
+        jstr(sistema),
+        jstr(pedido),
+        if web { ",\"tools\":[{\"google_search\":{}}]}" } else { "}" }
+    )
+}
+/// Como `gera`; com `web`, o Gemini pesquisa no Google antes de responder (notícias, tempo, o que aconteceu hoje). Se o
+/// serviço recusar a pesquisa (sem cota, modelo sem a ferramenta), o pedido é refeito sem ela. Só o Gemini tem pesquisa.
+pub fn gera_web(p: usize, mut modelo: String, sistema: &str, pedido: &str, web: bool) -> Gerado {
+    let mut web = web;
     let mut g = Gerado::default();
     let Some(pv) = PROVEDORES.get(p).filter(|_| p > 0) else {
         g.erro = 1;
@@ -500,12 +515,16 @@ pub fn gera(p: usize, mut modelo: String, sistema: &str, pedido: &str) -> Gerado
         let body = match pv.fmt {
             Formato::Gemini => {
                 caminho = caminho.replace("{m}", &modelo);
-                format!("{{\"systemInstruction\":{{\"parts\":[{{\"text\":{}}}]}},\"contents\":[{{\"role\":\"user\",\"parts\":[{{\"text\":{}}}]}}]}}", jstr(sistema), jstr(pedido))
+                corpo_gemini(sistema, pedido, web)
             }
             Formato::Anthropic => format!("{{\"model\":{},\"max_tokens\":4096,\"system\":{},\"messages\":[{{\"role\":\"user\",\"content\":{}}}]}}", jstr(&modelo), jstr(sistema), jstr(pedido)),
             _ => format!("{{\"model\":{},\"messages\":[{{\"role\":\"system\",\"content\":{}}},{{\"role\":\"user\",\"content\":{}}}]{}", jstr(&modelo), jstr(sistema), jstr(pedido), if pv.fmt == Formato::Ollama { ",\"stream\":false}" } else { "}" }),
         };
         r = http(pv, "POST", &caminho, &cab, body.as_bytes(), 120000);
+        if r.falha == 0 && web && pv.fmt == Formato::Gemini && !(200..300).contains(&r.status) {
+            web = false; // recusou a pesquisa (sem cota, ou o modelo não tem a ferramenta): de novo, sem ela
+            continue;
+        }
         if r.falha != 0 || tentativa >= 2 {
             break;
         }

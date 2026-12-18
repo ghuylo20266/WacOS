@@ -1643,6 +1643,9 @@ pub fn experimental() -> Page {
     let propria = flag1("Botões do Mac nos apps com barra própria", "barra_mac_propria", "0");
     let mut propria = propria;
     propria.detail = "Edge, Chrome, Figma, Discord, VS Code e outros apps que desenham a própria barra ganham os botões do Mac no lugar dos do Windows. Vale para as janelas abertas depois de mudar.".into();
+    // o ˅ do Chrome dá o salto quando a 1ª aba é escolhida (a medida na foto muda): com a área fixa, como no Edge, a linha das abas não se mexe
+    let mut abas_fixas = flag1("Abas do Chrome com o espaço fixo", "chrome_abas_fixas", "0");
+    abas_fixas.detail = "As abas do Chrome começam depois dos botões e do botão de buscar abas, num espaço fixo, em vez de medido na foto. Evita a barra pular quando a primeira aba é escolhida. Vale para as janelas abertas depois de mudar.".into();
     // pedido no Discord (Tymari): os três botões no canto direito, na ordem do Windows. A DLL relê o ajustes.txt sozinha
     let mut direita = flag1("Botões da janela à direita", "semaforos_direita", "0");
     direita.detail = "Para quem vem do Windows: minimizar, ampliar e fechar ficam no canto direito da barra de título, com o fechar na ponta. Não vale nos apps com barra própria.".into();
@@ -1658,7 +1661,7 @@ pub fn experimental() -> Page {
     // 10/12: as maximizadas também arredondadas (o ajudante tira o teste do DWM que zera o raio delas); só com os cantos ligados
     let mut maxi = flag1("Arredondar também as janelas maximizadas", "cantos_maximizada", "1");
     maxi.detail = "Como no Mac, a janela que ocupa a tela toda continua com os cantos arredondados.".into();
-    let mut linhas = vec![tit, propria, direita, cantos];
+    let mut linhas = vec![tit, propria, abas_fixas, direita, cantos];
     if setting("cantos_dwm", "0") == "1" {
         linhas.push(maxi);
     }

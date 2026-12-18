@@ -21,6 +21,8 @@ use comum::*;
 const WM_FIELDLOST: u32 = WM_APP + 77;
 /// a resposta do serviço chegou (wParam: a conversa; lParam: o `Gerado`)
 const WM_RESPOSTA: u32 = WM_APP + 20;
+/// o título que a IA deu à conversa chegou (wParam: a conversa; lParam: o `Gerado`)
+const WM_TITULO: u32 = WM_APP + 21;
 const T_PONTOS: usize = 1;
 const CABECA: f32 = 52.0;
 const CARTAO: f32 = 92.0;
@@ -161,6 +163,48 @@ fn quando_txt(m: i64) -> String {
 fn bate(c: &Conv, f: &str) -> bool {
     let f = f.to_lowercase();
     f.is_empty() || c.titulo.to_lowercase().contains(&f) || c.msgs.iter().any(|m| m.texto.to_lowercase().contains(&f))
+}
+/// o serviço de IA e o modelo escolhidos em Ajustes > Apple Intelligence e Siri
+fn servico() -> (usize, String) {
+    let p: usize = ajuste_da_siri("siri_provedor", "0").trim().parse().unwrap_or(0);
+    (if p < siri::PROVEDORES.len() { p } else { 0 }, ajuste_da_siri("siri_modelo", ""))
+}
+/// o título que a IA deu: a primeira linha, sem aspas, asteriscos, "Título:" nem ponto final, em até 40 letras
+fn limpa_titulo(t: &str) -> String {
+    let l = t.lines().map(|l| l.trim()).find(|l| !l.is_empty()).unwrap_or("");
+    let mut l = l.trim_matches(|c: char| matches!(c, '"' | '\'' | '*' | '#' | '`' | '“' | '”' | '‘' | '’') || c.is_whitespace());
+    for pre in ["title:", "título:", "titulo:", "tiêu đề:"] {
+        if l.to_lowercase().starts_with(pre) {
+            l = l.trim_start_matches(|c: char| c != ':').trim_start_matches(':').trim();
+            l = l.trim_matches(|c: char| matches!(c, '"' | '\'' | '*' | '“' | '”') || c.is_whitespace());
+            break;
+        }
+    }
+    let l = l.trim_end_matches(['.', '。', '!']);
+    encurta(l, 40)
+}
+/// Pede à IA um título curto para a conversa, depois da primeira resposta (o título de antes, a pergunta cortada, fica até
+/// ele chegar). Desligado com siri_titulo_ia=0 no ajustes.txt.
+fn pedir_titulo(id: i64, pergunta: &str, resposta: &str) {
+    if ajuste_da_siri("siri_titulo_ia", "1") == "0" {
+        return;
+    }
+    let (p, modelo) = servico();
+    let sistema = "You write very short titles for chats. Reply with only the title.".to_string();
+    let pedido = format!(
+        "Write a title of at most 5 words for the conversation below, in the same language as the user's message. No quotes, no period, no Markdown.\n\nUser: {}\nSiri: {}",
+        encurta(pergunta, 400),
+        encurta(resposta, 400)
+    );
+    let hw = wnd().0 as isize;
+    std::thread::spawn(move || {
+        let g = Box::into_raw(Box::new(siri::gera(p, modelo, &sistema, &pedido)));
+        unsafe {
+            if PostMessageW(HWND(hw as *mut c_void), WM_TITULO, WPARAM(id as usize), LPARAM(g as isize)).is_err() {
+                drop(Box::from_raw(g)); // a janela já fechou
+            }
+        }
+    });
 }
 fn ajuste_da_siri(k: &str, padrao: &str) -> String {
     read_lines(&data_path("ajustes.txt")).iter().rev().find_map(|l| l.strip_prefix(&format!("{k}=")).map(|v| v.to_string())).unwrap_or(padrao.to_string())
@@ -418,12 +462,12 @@ fn enviar(q: &str) {
     };
     let hoje = local_now();
     let sistema = siri::com_instrucoes(&format!(
-        "You are Siri inside WacOS, a macOS-style desktop for Windows. Answer clearly, in the same language as the question. Use plain text, without Markdown; for lists use a dash at the start of each line. Today is {:04}-{:02}-{:02}.",
+        "You are Siri inside WacOS, a macOS-style desktop for Windows. Answer clearly, in the same language as the question. Use plain text, without Markdown; for lists use a dash at the start of each line. Today is {:04}-{:02}-{:02}. For anything that may have happened recently, rely on the current date and on web search results when available, not on what you remember.",
         hoje.wYear, hoje.wMonth, hoje.wDay
     ));
-    let p: usize = ajuste_da_siri("siri_provedor", "0").trim().parse().unwrap_or(0);
-    let p = if p < siri::PROVEDORES.len() { p } else { 0 };
-    let modelo = ajuste_da_siri("siri_modelo", "");
+    let (p, modelo) = servico();
+    // a pesquisa na web (o mesmo ajuste do painel: Ajustes > Apple Intelligence e Siri > Pesquisar na web): só no Gemini
+    let web = ajuste_da_siri("siri_web", "1") != "0";
     a().busy = id;
     a().pontos = 0;
     a().grude = true;
@@ -434,7 +478,7 @@ fn enviar(q: &str) {
     invalidate();
     let hw = h.0 as isize;
     std::thread::spawn(move || {
-        let g = Box::into_raw(Box::new(siri::gera(p, modelo, &sistema, &pedido)));
+        let g = Box::into_raw(Box::new(siri::gera_web(p, modelo, &sistema, &pedido, web)));
         unsafe {
             if PostMessageW(HWND(hw as *mut c_void), WM_RESPOSTA, WPARAM(id as usize), LPARAM(g as isize)).is_err() {
                 drop(Box::from_raw(g)); // a janela já fechou
@@ -463,9 +507,16 @@ fn resposta(id: i64, g: siri::Gerado) {
         texto = tr("O serviço respondeu sem texto.");
         erro = true;
     }
+    let mut titular: Option<(String, String)> = None;
     if let Some(c) = conv(id) {
         c.msgs.push(Msg { eu: false, erro, texto });
         c.quando = now_min();
+        // a primeira resposta boa da conversa: a IA dá um título (a pergunta que a abriu e a resposta)
+        if !erro && c.msgs.iter().filter(|m| !m.eu && !m.erro).count() == 1 {
+            if let (Some(q), Some(r)) = (c.msgs.iter().find(|m| m.eu), c.msgs.last()) {
+                titular = Some((q.texto.clone(), r.texto.clone()));
+            }
+        }
         a().convs.sort_by(|x, y| y.quando.cmp(&x.quando));
         if a().sel == id {
             a().grude = true;
@@ -473,6 +524,9 @@ fn resposta(id: i64, g: siri::Gerado) {
     }
     salvar();
     invalidate();
+    if let Some((q, r)) = titular {
+        pedir_titulo(id, &q, &r);
+    }
 }
 fn menu_cartao(id: i64, scr: POINT) {
     unsafe {
@@ -534,6 +588,20 @@ extern "system" fn proc_(h: HWND, m: u32, w_: WPARAM, l: LPARAM) -> LRESULT {
             x if x == WM_APP + 30 => {
                 if app2d::s().field.h.0.is_null() {
                     abrir_campo();
+                }
+                return LRESULT(0);
+            }
+            WM_TITULO => {
+                let g = Box::from_raw(l.0 as *mut siri::Gerado);
+                if g.erro == 0 {
+                    let t = limpa_titulo(&g.texto);
+                    if !t.is_empty() {
+                        if let Some(c) = conv(w_.0 as i64) {
+                            c.titulo = t;
+                            salvar();
+                            invalidate();
+                        }
+                    }
                 }
                 return LRESULT(0);
             }
