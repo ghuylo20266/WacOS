@@ -9,12 +9,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust-teste
-      - name: Build shell and Siri app
+      - name: Build shell, Siri app and Settings
         working-directory: rust-teste
-        run: cargo build --release -p wacos-shell -p wacos-siri
+        run: cargo build --release -p wacos-shell -p wacos-siri -p wacos-ajustes
+      # A WacOSWindow.dll roda dentro dos programas dos outros (Chrome etc.): perfil "dll" (panic = unwind), como no build-rust.ps1
+      - name: Build window DLL (64 bits)
+        working-directory: rust-teste
+        run: cargo build --profile dll -p wacos-janelas
       - uses: actions/upload-artifact@v4
         with:
           name: WacOS
           path: |
             rust-teste/target/release/WacOSShell.exe
             rust-teste/target/release/WacOSSiri.exe
+            rust-teste/target/release/WacOSSettings.exe
+            rust-teste/target/dll/WacOSWindow.dll
