@@ -509,6 +509,8 @@ struct S {
     /// campo de digitar (aberta pelo ícone da barra, ou digitando depois de uma resposta)
     entrada: bool,
     texto: String,
+    /// Ctrl+A: o texto todo selecionado; a próxima tecla escrita substitui-o
+    sel: bool,
     cursor_on: bool,
     mic: RectF,
     w: f32,
@@ -663,6 +665,12 @@ unsafe fn brilho(dc: &ID2D1DeviceContext, bx: RectF, rad: f32, t_ms: f64, forca:
 /// o ícone do Apple Intelligence com o degradê dele, que gira devagar e pulsa enquanto pensa; sem o símbolo, a bolinha
 unsafe fn orbe(dc: &ID2D1DeviceContext, c_: Ponto, r: f32, t: f64) {
     let busy = s().busy;
+    if gg_nova() {
+        // Golden Gate: o orbe de metal da Siri nova, pequeno (pérola com os pontinhos enquanto pensa)
+        let e = if busy { 1.0 } else { 0.0 };
+        orbe_metal(dc, c_, r, t, e, e, 0.0, 1.0);
+        return;
+    }
     let rt: ID2D1RenderTarget = dc.cast().unwrap();
     let a = (t / if busy { 900.0 } else { 4000.0 }) as f32 + 2.3;
     let pulso = if busy { 1.0 + 0.06 * (t / 260.0).sin() as f32 } else { 1.0 };
@@ -718,6 +726,9 @@ fn corpo_aberto(now: f64) -> bool {
 /// o efeito da Siri neste quadro: as ondas no corpo preto (siri_ondas.rs) ou, com siri_efeito=classico, o brilho colorido
 /// da borda
 unsafe fn efeito(dc: &ID2D1DeviceContext, bx: RectF, rad: f32, now: f64) {
+    if gg_nova() {
+        return; // a Siri nova do Golden Gate tem a luz quente no corpo (siri_orbe.rs: corpo_gg)
+    }
     let st = s();
     if siri_ondas::ativo() {
         let aberto = corpo_aberto(now); // antes do tempo: é ela que marca quando abriu (onda_ini)
@@ -769,14 +780,15 @@ fn paint() {
     let k = sc();
     let dark = ui::dark();
     let (tf_q, tf_a) = tfs();
-    let ondas = siri_ondas::ativo();
+    let gg = gg_nova();
+    let ondas = siri_ondas::ativo() && !gg;
     // pensando, escutando ou com uma pergunta sendo digitada, o painel vira o corpo preto do demo: a mola (pz) o deixa mais
     // alto (a faixa das ondas embaixo), mais redondo e preto, e o texto vira claro por cima
     let aberto = ondas && corpo_aberto(now);
     let pz = if ondas { siri_ondas::passo(aberto, now).clamp(0.0, 1.1) } else { 0.0 };
     let zona = siri_ondas::ZONA * pz;
-    let rb = R + (R_PRETO - R) * pz.min(1.0);
-    let tdark = dark || pz > 0.4;
+    let rb = if gg { R_GG } else { R + (R_PRETO - R) * pz.min(1.0) };
+    let tdark = dark || pz > 0.4 || gg;
     let ww = st.w;
     let mut text_w = ww - PAD * 2.0 - ORB - 14.0;
     let mut a = if st.busy { format!("{}{}", tr("Pensando"), ".".repeat((st.pontos % 3 + 1) as usize)) } else { st.a.clone() };
@@ -842,7 +854,7 @@ fn paint() {
         if let Ok(br) = dc.CreateSolidColorBrush(&col(1.0, 1.0, 1.0, 1.0), None) {
             let rt: ID2D1RenderTarget = dc.cast().unwrap();
             let bx = rf(0.0, 0.0, ww, h);
-            if !st.in_glass && !ondas {
+            if !st.in_glass && !ondas && !gg {
                 brilho(&dc, rf(-1.0, -1.0, ww + 1.0, h + 1.0), R + 1.0, now - st.open_at, forca_brilho(now));
             }
             if !st.glass {
@@ -854,8 +866,11 @@ fn paint() {
                 br.SetColor(&col(0.0, 0.0, 0.0, 0.96 * pz.min(1.0)));
                 dc.FillRoundedRectangle(&rr(bx, rb, rb), &br);
             }
+            if gg {
+                corpo_gg(&dc, bx, rb, luz_gg(now)); // o corpo escuro da Siri nova, com a luz quente embaixo
+            }
             if liquid::on() {
-                liquid::rim0(&rt, bx, rb, dark || pz > 0.5);
+                liquid::rim0(&rt, bx, rb, dark || pz > 0.5 || gg);
             } else {
                 br.SetColor(&if tdark { col(1.0, 1.0, 1.0, 0.14) } else { col(0.0, 0.0, 0.0, 0.12) });
                 dc.DrawRoundedRectangle(&rr(rf(0.5, 0.5, ww - 0.5, h - 0.5), rb, rb), &br, 1.0, None);
@@ -892,6 +907,18 @@ fn paint() {
                     dc.DrawLine(pt(mx, my + 6.0), pt(mx, my + 10.0), &br, 1.6, None);
                 }
                 text_w -= 34.0;
+                if st.sel && !vazio {
+                    // Ctrl+A: pinta o texto todo selecionado, como nos outros campos
+                    let mut wsel = text_w;
+                    if let Ok(lay) = ui::dw().CreateTextLayout(&w(&st.texto), &tf_a, text_w, 10000.0) {
+                        let mut mt = DWRITE_TEXT_METRICS::default();
+                        if lay.GetMetrics(&mut mt).is_ok() {
+                            wsel = mt.widthIncludingTrailingWhitespace.min(text_w);
+                        }
+                    }
+                    br.SetColor(&col(0.40, 0.52, 1.0, 0.35));
+                    dc.FillRoundedRectangle(&rr(rf(x - 2.0, y0 - 1.0, x + wsel + 2.0, y0 + ah + 1.0), 3.0, 3.0), &br);
+                }
                 br.SetColor(&match (vazio, tdark) {
                     (true, true) => col(1.0, 1.0, 1.0, 0.38),
                     (true, false) => col(0.0, 0.0, 0.0, 0.35),
@@ -1037,6 +1064,7 @@ fn fecha() {
     if !st.open {
         return;
     }
+    orbe_fecha();
     if !st.teste {
         shell::siri_sound("siri_close", None);
     }
@@ -1060,6 +1088,7 @@ fn nova_entrada() {
     let st = s();
     st.entrada = true;
     st.texto.clear();
+    st.sel = false;
     st.q.clear();
     st.a.clear();
     st.scroll = 0.0;
@@ -1107,6 +1136,7 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w_: WPARAM, l: LPARAM) -> LRESU
             match voz::Tipo::de(w_) {
                 voz::Tipo::Parcial => {
                     st.texto = t;
+                    st.sel = false;
                     paint();
                 }
                 voz::Tipo::Final => {
@@ -1201,7 +1231,12 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w_: WPARAM, l: LPARAM) -> LRESU
                 return LRESULT(0);
             }
             if ch == 8 {
-                if st.entrada && st.texto.pop().is_some() {
+                if st.entrada && st.sel {
+                    st.texto.clear();
+                    st.sel = false;
+                    st.cursor_on = true;
+                    paint();
+                } else if st.entrada && st.texto.pop().is_some() {
                     st.cursor_on = true;
                     paint();
                     ui::frame_clock(h, WM_SIRI_FRAME, true); // apagou tudo: o corpo de vidro fecha
@@ -1212,6 +1247,10 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w_: WPARAM, l: LPARAM) -> LRESU
             if ch >= 32 && ch != 127 && !ctrl_sem_alt {
                 if !st.entrada {
                     nova_entrada(); // digitou depois da resposta: outra pergunta
+                }
+                if st.sel {
+                    st.texto.clear();
+                    st.sel = false;
                 }
                 if st.texto.chars().count() < 2000 {
                     if let Some(c_) = char::from_u32(ch) {
@@ -1235,11 +1274,24 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w_: WPARAM, l: LPARAM) -> LRESU
                     if !st.entrada {
                         nova_entrada();
                     }
+                    if st.sel {
+                        st.texto.clear();
+                        st.sel = false;
+                    }
                     let livre = 2000usize.saturating_sub(st.texto.chars().count());
                     st.texto.extend(t.chars().take(livre));
                 }
                 paint();
                 ui::frame_clock(h, WM_SIRI_FRAME, true);
+                return LRESULT(0);
+            }
+            if vk.0 == b'A' as u16 && ctrl {
+                // Ctrl+A: seleciona o texto todo, como nos outros campos
+                if !st.texto.is_empty() {
+                    st.sel = true;
+                    st.cursor_on = true;
+                    paint();
+                }
                 return LRESULT(0);
             }
             if vk == VK_ESCAPE {
@@ -1341,10 +1393,11 @@ fn mostra_painel(teste: bool) {
         return;
     }
     // alinhada ao Spotlight: o mesmo monitor (o do ponteiro), o mesmo centro e o topo do painel na altura do campo dele
-    let k = ui::scale(st.wnd);
     st.w = spotlight::largura_campo();
-    let (wpx, hpx) = (((st.w + 2.0 * M) * k).round() as i32, ((ORB + PAD * 2.0 + 2.0 * M) * k).round() as i32);
     let sp = spotlight::lugar();
+    // a escala é a do monitor de destino: a da janela ainda é a do monitor onde abriu da última vez
+    let k = ui::scale_mon(unsafe { MonitorFromPoint(POINT { x: (sp.left + sp.right) / 2, y: sp.top }, MONITOR_DEFAULTTOPRIMARY) });
+    let (wpx, hpx) = (((st.w + 2.0 * M) * k).round() as i32, ((ORB + PAD * 2.0 + 2.0 * M) * k).round() as i32);
     let (x, y) = ((sp.left + sp.right - wpx) / 2, sp.top - (M * k).round() as i32);
     unsafe {
         let _ = SetWindowPos(st.wnd, HWND_TOPMOST, x, y, wpx, hpx, SWP_NOACTIVATE);
@@ -1364,6 +1417,9 @@ fn mostra_painel(teste: bool) {
     }
     ui::gpu_motion(&st.s, 0.94, wpx as f32 / 2.0, hpx as f32 / 2.0, 0.0);
     paint();
+    if orbe_comeca(x, y, k, teste) {
+        return; // Golden Gate: primeiro o orbe da Siri nova; o painel aparece quando a pérola crescer até ele
+    }
     mola_no_compositor(false);
     unsafe {
         if !st.back.0.is_null() {
@@ -1422,6 +1478,7 @@ pub fn perguntar_com(q: &str, teste: bool) {
     }
     st.entrada = false;
     st.texto.clear();
+    st.sel = false;
     unsafe {
         let _ = KillTimer(st.wnd, T_CURSOR);
     }
@@ -1551,3 +1608,4 @@ pub fn pergunta_ilha(sistema: &str, q: &str) -> (String, bool) {
 }
 include!("siri_claude_aberto.rs");
 include!("siri_agente_api.rs");
+include!("siri_orbe.rs");

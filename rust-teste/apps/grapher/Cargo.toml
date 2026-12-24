@@ -1,0 +1,14 @@
+[package]
+name = "wacos-grapher"
+version = "0.1.0"
+edition = "2021"
+description = "Grapher: gráficos 2D e 3D de equações (o Grapher do Mac)"
+publish = false
+build = "../../recursos/build.rs"
+
+[[bin]]
+name = "WacOSGrapher"
+path = "src/main.rs"
+
+[dependencies]
+comum = { package = "wacos-comum", path = "../../comum" }
